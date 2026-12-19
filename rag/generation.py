@@ -42,7 +42,8 @@ def build_user_message(question: str, chunks: list[Document]) -> str:
 
 
 def stream_answer(
-    client: anthropic.Anthropic, model: str, question: str, chunks: list[Document]
+    client: anthropic.Anthropic, model: str, question: str, chunks: list[Document],
+    *, tokens: dict[str, int] | None = None,
 ) -> Iterator[str]:
     try:
         with client.messages.stream(
@@ -54,7 +55,16 @@ def stream_answer(
             messages=[{"role": "user", "content": build_user_message(question, chunks)}],
         ) as stream:
             yield from stream.text_stream
-            stop_reason = stream.get_final_message().stop_reason
+            message = stream.get_final_message()
+            stop_reason = message.stop_reason
+            usage = getattr(message, "usage", None)
+            if tokens is not None and usage is not None:
+                tokens["input"] = (
+                    usage.input_tokens
+                    + (usage.cache_creation_input_tokens or 0)
+                    + (usage.cache_read_input_tokens or 0)
+                )
+                tokens["output"] = usage.output_tokens
     except anthropic.AuthenticationError as error:
         raise GenerationError("A Anthropic recusou a ANTHROPIC_API_KEY. Confira o .env.") from error
     except anthropic.RateLimitError as error:

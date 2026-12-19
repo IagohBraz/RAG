@@ -152,6 +152,16 @@ with tab_search:
     if st.session_state.get("search_hits"):
         show_hits(st.session_state.search_hits)
 
+def show_tokens(number, tokens):
+    if not tokens:
+        st.caption(f"Resposta {number} · Consumo indisponível")
+        return
+    st.caption(
+        f"Resposta {number} · {tokens['input'] + tokens['output']} tokens "
+        f"({tokens['input']} de entrada e {tokens['output']} de saída)"
+    )
+
+
 with tab_chat:
     missing = [
         name
@@ -168,12 +178,13 @@ with tab_chat:
         st.text(SYSTEM_PROMPT)
 
     history = st.session_state.setdefault("history", [])
-    for turn in history:
+    for number, turn in enumerate(history, 1):
         with st.chat_message("user"):
             st.text(turn["question"])
         with st.chat_message("assistant"):
             show_hits(turn["hits"])
             st.markdown(turn["answer"])
+            show_tokens(number, turn.get("tokens"))
 
     question = st.chat_input("Pergunte sobre os documentos da Xperiun", disabled=bool(missing))
     if question and question.strip():
@@ -188,10 +199,23 @@ with tab_chat:
                     st.text(build_user_message(question, found))
                 client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
                 try:
+                    tokens = {}
                     answer = st.write_stream(
                         escape_markdown(text)
-                        for text in stream_answer(client, settings.claude_model, question, found)
+                        for text in stream_answer(client, settings.claude_model, question, found, tokens=tokens)
                     )
-                    history.append({"question": question, "hits": hits, "answer": answer})
+                    history.append({"question": question, "hits": hits, "answer": answer, "tokens": tokens})
+                    show_tokens(len(history), tokens)
                 except GenerationError as error:
                     st.error(str(error))
+
+    rows = [
+        {"Resposta": str(number), "Entrada": t["input"], "Saída": t["output"]}
+        for number, turn in enumerate(history, 1)
+        if (t := turn.get("tokens"))
+    ]
+    if rows:
+        st.subheader("Tokens por resposta")
+        st.caption("Consumo do Claude nesta sessão. A entrada inclui o prompt, a pergunta e os trechos recuperados.")
+        st.bar_chart(rows, x="Resposta", y=["Entrada", "Saída"], stack=True, sort=False,
+                     y_label="Tokens", color=["#3478C0", "#E78A35"])

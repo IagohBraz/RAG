@@ -51,7 +51,9 @@ class FakeClaude:
         return False
 
     def get_final_message(self):
-        return SimpleNamespace(stop_reason=self.stop_reason)
+        usage = SimpleNamespace(input_tokens=100, output_tokens=20,
+                                cache_creation_input_tokens=None, cache_read_input_tokens=5)
+        return SimpleNamespace(stop_reason=self.stop_reason, usage=usage)
 
 
 @pytest.fixture(scope="module")
@@ -163,6 +165,14 @@ def test_app_search_and_chat(app, monkeypatch):
     values = [m.value for m in app.markdown]
     answer = next(i for i, v in enumerate(values) if v.startswith(r"Cota de R\$"))
     assert "similaridade" in values[answer - 1]  # os chunks vêm antes da resposta
+    assert any("Resposta 1 · 125 tokens" in c.value for c in app.caption)
+    app.chat_input[0].set_value("Qual a cota anual?").run()
+    assert not app.exception
+    assert any("Resposta 2 · 125 tokens" in c.value for c in app.caption)
+    assert len(app.get("vega_lite_chart")) == 1
+    assert [turn["tokens"] for turn in app.session_state["history"]] == [
+        {"input": 105, "output": 20}
+    ] * 2
     app.run()
     assert any(m.value.startswith(r"Cota de R\$") for m in app.markdown)
 
