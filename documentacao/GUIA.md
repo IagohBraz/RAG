@@ -35,4 +35,4 @@ PDFs digitalizados sem texto exigem OCR externo: não há OCR implementado. A si
 
 O prompt orienta a responder somente com os trechos, citar referências como `[1]` e informar quando falta informação. Essas instruções não garantem precisão; confira os documentos antes de tomar decisões.
 
-Os arquivos corporativos de entrada não acompanham esta publicação da documentação.
+Os PDFs de entrada estão em `docs/` e o contexto institucional está em `contexto/`.

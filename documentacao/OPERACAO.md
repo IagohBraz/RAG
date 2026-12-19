@@ -45,4 +45,4 @@ uv run pytest
 
 Os testes existentes verificam extração, manutenção de dados de tabelas, chunking, ordenação da busca, montagem da mensagem de geração, tratamento de falhas e fluxos da interface. Usam embeddings locais e cliente Claude simulado; não comprovam a qualidade dos embeddings da OpenAI nem a disponibilidade real do modelo Anthropic. Parte dos testes depende dos PDFs locais e de seu conteúdo específico.
 
-Esta entrega altera documentação; não altera o comportamento da aplicação.
+O repositório inclui o código da aplicação, testes e documentos de entrada.

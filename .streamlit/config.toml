@@ -1,0 +1,7 @@
+# Acesso só nesta máquina: a aplicação não tem login e os documentos são confidenciais.
+[server]
+address = "localhost"
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false

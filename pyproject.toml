@@ -1,0 +1,24 @@
+[project]
+name = "xperiun-rag"
+version = "0.1.0"
+description = "Chat interno da Xperiun com arquitetura RAG"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "anthropic>=2.23.0",
+    "langchain-chroma>=1.2.0",
+    "langchain-core>=1.9.5",
+    "langchain-openai>=1.8.11",
+    "langchain-text-splitters>=1.2.0",
+    "pdfplumber>=0.11.11",
+    "python-dotenv>=1.2.4",
+    "streamlit>=1.68.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
