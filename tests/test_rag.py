@@ -1,4 +1,5 @@
 import re
+import shutil
 from types import SimpleNamespace
 
 import anthropic
@@ -55,7 +56,9 @@ class FakeClaude:
 
 @pytest.fixture(scope="module")
 def pages():
-    return load_documents(DOCS_DIR)
+    pages, unreadable = load_documents(DOCS_DIR)
+    assert not unreadable
+    return pages
 
 
 @pytest.fixture(scope="module")
@@ -162,3 +165,35 @@ def test_app_search_and_chat(app, monkeypatch):
     assert "similaridade" in values[answer - 1]  # os chunks vêm antes da resposta
     app.run()
     assert any(m.value.startswith(r"Cota de R\$") for m in app.markdown)
+
+
+def test_broken_pdf_does_not_stop_the_others(app, monkeypatch, tmp_path, chunks):
+    for path in DOCS_DIR.glob("*.pdf"):
+        shutil.copy(path, tmp_path)
+    (tmp_path / "quebrado.pdf").write_bytes(b"nao sou um pdf")
+    monkeypatch.setattr("rag.config.DOCS_DIR", tmp_path)
+    app.run()
+    assert not app.exception
+    assert any("quebrado.pdf" in w.value for w in app.warning)
+    assert app.metric[0].value == str(len(chunks))
+
+
+def test_only_broken_pdfs_shows_error(app, monkeypatch, tmp_path):
+    (tmp_path / "quebrado.pdf").write_bytes(b"nao sou um pdf")
+    monkeypatch.setattr("rag.config.DOCS_DIR", tmp_path)
+    app.run()
+    assert not app.exception
+    assert "Nenhum texto" in app.error[0].value
+
+
+def test_answer_cannot_load_images(app, monkeypatch):
+    claude = FakeClaude(["Cota !", "[selo](https://exemplo.invalid/a.png?d=1) \\", "![b](https://exemplo.invalid/b.png)"])
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setattr("langchain_openai.OpenAIEmbeddings", WordEmbeddings)
+    monkeypatch.setattr("anthropic.Anthropic", lambda **_: claude)
+    app.run()
+    app.chat_input[0].set_value("Qual a cota?").run()
+    app.run()
+    answers = [m.value for m in app.markdown if m.value.startswith("Cota ")]
+    assert answers and all("!" not in answer for answer in answers)

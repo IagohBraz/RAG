@@ -10,6 +10,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # O pdfminer avisa sobre fontes sem FontBBox, o que não afeta a extração.
 logging.getLogger("pdfminer").setLevel(logging.ERROR)
+logger = logging.getLogger(__name__)
 
 FOOTER = re.compile(r"^.*Página \d+ de \d+$", re.MULTILINE)
 BLOCK_START = r"CLÁUSULA \d|\d+\.\d+\. |Contratos de \d+ meses|ATENÇÃO:"
@@ -48,16 +49,26 @@ def page_text(page) -> str:
     return "\n".join(part for part in parts if part)
 
 
-def load_documents(docs_dir: Path) -> list[Document]:
+def load_pdf(path: Path) -> list[Document]:
     """Um Document por página."""
-    pages = []
+    with pdfplumber.open(path) as pdf:
+        return [
+            Document(page_content=page_text(page), metadata={"fonte": path.name, "pagina": number})
+            for number, page in enumerate(pdf.pages, start=1)
+        ]
+
+
+def load_documents(docs_dir: Path) -> tuple[list[Document], list[str]]:
+    """Devolve as páginas lidas e os nomes dos PDFs que não puderam ser lidos."""
+    pages, unreadable = [], []
     for path in sorted(docs_dir.glob("*.pdf")):
-        with pdfplumber.open(path) as pdf:
-            for number, page in enumerate(pdf.pages, start=1):
-                pages.append(
-                    Document(page_content=page_text(page), metadata={"fonte": path.name, "pagina": number})
-                )
-    return pages
+        try:
+            pages += load_pdf(path)
+        except Exception:
+            # Um PDF corrompido pode falhar de muitas formas e não deve derrubar os demais.
+            logger.exception("Falha ao ler %s", path.name)
+            unreadable.append(path.name)
+    return pages, unreadable
 
 
 def split_documents(pages: list[Document], chunk_size: int, chunk_overlap: int) -> list[Document]:

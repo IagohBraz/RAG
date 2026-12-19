@@ -28,7 +28,7 @@ def get_pages(fingerprint: tuple):
 
 @st.cache_data(max_entries=1)
 def get_chunks(fingerprint: tuple, chunk_size: int, chunk_overlap: int):
-    return split_documents(get_pages(fingerprint), chunk_size, chunk_overlap)
+    return split_documents(get_pages(fingerprint)[0], chunk_size, chunk_overlap)
 
 
 @st.cache_resource(show_spinner="Gerando embeddings e montando o Chroma...", max_entries=1)
@@ -58,9 +58,14 @@ def show_hits(hits) -> None:
             st.text(chunk.page_content)
 
 
-def escape_dollar(text: str) -> str:
-    """Sem isso o Streamlit interpreta 'R$ 10 ... R$ 20' como fórmula LaTeX."""
-    return text.replace("$", r"\$")
+def escape_markdown(text: str) -> str:
+    """Desativa fórmulas e imagens na resposta, caractere a caractere por causa do streaming.
+
+    '$' evita que 'R$ 10 ... R$ 20' vire LaTeX. '!' impede imagens: o navegador as buscaria
+    sozinho, e um PDF malicioso poderia usar o endereço para vazar dados. Usa a entidade HTML
+    porque uma barra invertida poderia ser anulada por outra vinda do modelo.
+    """
+    return text.replace("$", r"\$").replace("!", "&#33;")
 
 
 fingerprint = docs_fingerprint()
@@ -71,7 +76,7 @@ if not fingerprint:
     st.error("Nenhum PDF encontrado em docs/.")
     st.stop()
 
-pages = get_pages(fingerprint)
+pages, unreadable = get_pages(fingerprint)
 chunks = get_chunks(*chunk_key)
 sources = sorted({page.metadata["fonte"] for page in pages})
 
@@ -81,6 +86,12 @@ if ignored:
 empty = [f"{p.metadata['fonte']} (página {p.metadata['pagina']})" for p in pages if not p.page_content]
 if empty:
     st.warning(f"Páginas sem texto extraível, fora da busca: {', '.join(empty)}")
+
+if unreadable:
+    st.warning(f"PDFs que não puderam ser lidos, fora da busca: {', '.join(unreadable)}")
+if not chunks:
+    st.error("Nenhum texto pôde ser extraído dos PDFs de docs/.")
+    st.stop()
 
 tab_docs, tab_chunks, tab_search, tab_chat = st.tabs(
     ["1. Documentos", "2. Chunks", "3. Busca semântica", "4. Chat"]
@@ -178,7 +189,7 @@ with tab_chat:
                 client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
                 try:
                     answer = st.write_stream(
-                        escape_dollar(text)
+                        escape_markdown(text)
                         for text in stream_answer(client, settings.claude_model, question, found)
                     )
                     history.append({"question": question, "hits": hits, "answer": answer})
